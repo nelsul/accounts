@@ -1,8 +1,6 @@
 .env
 .env.*
 !.env.example
-node_modules/
-web/build/
-web/.svelte-kit/
 api/accounts
 .DS_Store
+api/api

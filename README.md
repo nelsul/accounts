@@ -1,0 +1,78 @@
+# accounts
+
+One account for every app under nelsul.com: [Cotinha](https://cotinha.nelsul.com), [Games Night](https://gamesnight.nelsul.com) and the next ones. One login, one profile (name, @, photo) and one list of friends, live at **https://accounts.nelsul.com**.
+
+This service has no screens. Every app keeps its own login, profile and friends screens and calls this API; the apps keep their own data (rooms, debts, notifications) and point at people by account id.
+
+## Public API (called from the apps' pages)
+
+The browser calls `https://accounts.nelsul.com/api/...` with `credentials: 'include'`. Only the origins in `ALLOWED_ORIGINS` get CORS, and requests that change data from any other origin are refused: every `*.nelsul.com` page is the same "site" for cookies.
+
+| | |
+|---|---|
+| `POST /api/auth/request-code` `{email, app}` | emails a 6-digit code; `app` (`cotinha`, `gamesnight`) names the app in the email |
+| `POST /api/auth/verify` `{email, code}` | logs in: sets the `nelsul_session` cookie on `.nelsul.com`, so every app is logged in |
+| `POST /api/auth/logout` | logs out of every app |
+| `GET` / `PATCH /api/me` `{name, handle}` | the profile |
+| `POST /api/me/avatar` (multipart `file`) | a new photo |
+| `GET /api/handles/available?handle=` | whether a @ is free |
+| `GET /api/users/search?q=`, `GET /api/users/by-handle/{handle}` | find people, with how they relate to you |
+| `GET /api/friends`, `DELETE /api/friends/{id}` | friends |
+| `GET` / `POST /api/friend-requests`, `POST /api/friend-requests/{id}/{accept,decline,block,cancel}` | friend requests |
+| `DELETE /api/request-blocks/{id}` | lift a "not for a day" block |
+| `GET /avatars/{id}` | anyone's photo (redirects to the picture in R2) |
+
+Error messages are in Portuguese, ready to show.
+
+## Internal API (called by the apps' servers)
+
+It listens on its own port (8081), reachable only on the `nelsul` Docker network as `http://accounts:8081`, and every call carries `Authorization: Bearer <INTERNAL_TOKEN>`.
+
+| | |
+|---|---|
+| `GET /internal/session` with `X-Session-Token: <cookie value>` | the account behind a session, or 401 |
+| `GET /internal/accounts/{id}` | one account |
+| `GET /internal/accounts/{id}/friends` | someone's friends |
+| `GET /internal/friends?a=&b=` | `{"friends": bool}` |
+
+## Hooks (served by the apps)
+
+Apps listed in `APP_HOOKS` answer two calls, with the same token:
+
+- `POST /internal/accounts/events` `{type, from, to, at}`: `friend_request` and `friend_accepted`, so an app can notify people its own way. Best effort.
+- `GET /internal/accounts/can-unfriend?a=&b=` → `{"ok": bool, "reason": "..."}`: an app can keep two people friends while something is open between them (Cotinha: a debt). If an app can't answer, the friendship stays.
+
+## How an app moves to accounts
+
+1. Its login screen calls `request-code` and `verify` here instead of its own API; its profile and friends screens call this API too.
+2. Its server reads the `nelsul_session` cookie and asks `GET /internal/session` (cached for a minute).
+3. It keeps a local `users` row per account (`account_id` column) for its own tables, created the first time the person shows up and matched by email for people who were there before.
+4. It refuses requests that change data when their `Origin` is not the app itself.
+
+## Merging the apps' people (once)
+
+`accounts merge` builds the accounts from the users and friendships of Games Night and Cotinha (read-only) and copies their photos:
+
+- the same email is one person, one account;
+- Games Night's name, @ and photo come first, Cotinha only fills what is missing;
+- friends in either app are friends; pending requests stay pending, and two people who asked each other become friends; running blocks stay;
+- accounts and links that already exist are left alone, so running it again is safe.
+
+Without `MERGE_APPLY=true` it only prints the plan. Settings: `GAMESNIGHT_DATABASE_URL`, `COTINHA_DATABASE_URL`, `GAMESNIGHT_S3_BUCKET`, `COTINHA_S3_BUCKET`, and optional `<APP>_S3_ENDPOINT` / `_ACCESS_KEY` / `_SECRET_KEY` when a bucket needs other keys. See `api/merge.go` and `api/merge_friends.go`.
+
+## Stack
+
+Go (chi, pgx, embedded SQL migrations), Postgres 17, photos in Cloudflare R2. Same shape as Cotinha and Games Night.
+
+## Local development
+
+```bash
+docker compose -f docker-compose.dev.yml up -d   # Postgres :5436, S3 :8335
+./dev.sh                                          # API :8092, internal API :8093; login codes print here
+```
+
+Test people use `@example.test` emails. Cookies on localhost ignore the port, so the apps running locally (Cotinha on 5173, Games Night on 5175, both allowed in `dev.sh`) share the session.
+
+## Deploy
+
+Every merge into `main` runs CI and deploys to the VPS (`~/apps/accounts`, public API on `127.0.0.1:3400` behind nginx, Postgres on `127.0.0.1:5436`). The container joins the external `nelsul` Docker network as `accounts`.
