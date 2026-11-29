@@ -14,7 +14,7 @@ The browser calls `https://accounts.nelsul.com/api/...` with `credentials: 'incl
 | `POST /api/auth/verify` `{email, code}` | logs in: sets the `nelsul_session` cookie on `.nelsul.com`, so every app is logged in |
 | `POST /api/auth/logout` | logs out of every app |
 | `GET` / `PATCH /api/me` `{name, handle}` | the profile |
-| `POST /api/me/avatar` (multipart `file`) | a new photo |
+| `POST` / `DELETE /api/me/avatar` (multipart `file`) | a new photo, or no photo |
 | `GET /api/handles/available?handle=` | whether a @ is free |
 | `GET /api/users/search?q=`, `GET /api/users/by-handle/{handle}` | find people, with how they relate to you |
 | `GET /api/friends`, `DELETE /api/friends/{id}` | friends |
