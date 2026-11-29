@@ -39,6 +39,8 @@ type Config struct {
 	InternalToken  string
 	AllowedOrigins []string
 	AppHooks       []string
+	DevSeed        bool
+	AvatarProxy    bool
 	SMTPHost       string
 	SMTPPort       string
 	SMTPUser       string
@@ -83,6 +85,8 @@ func loadConfig() (Config, error) {
 		InternalToken:  os.Getenv("INTERNAL_TOKEN"),
 		AllowedOrigins: list(os.Getenv("ALLOWED_ORIGINS")),
 		AppHooks:       list(os.Getenv("APP_HOOKS")),
+		DevSeed:        env("DEV_SEED", "false") == "true",
+		AvatarProxy:    env("AVATAR_PROXY", "false") == "true",
 		SMTPHost:       os.Getenv("SMTP_HOST"),
 		SMTPPort:       env("SMTP_PORT", "587"),
 		SMTPUser:       os.Getenv("SMTP_USER"),
@@ -148,6 +152,12 @@ func run(log *slog.Logger) error {
 	store, err := NewStorage(ctx, cfg)
 	if err != nil {
 		return fmt.Errorf("storage: %w", err)
+	}
+	if cfg.DevSeed {
+		if err := seedDev(ctx, db, cfg); err != nil {
+			return fmt.Errorf("dev seed: %w", err)
+		}
+		log.Info("dev seed: test people ready", "sessions", "tok-ana, tok-bruno, ...")
 	}
 
 	app := &App{cfg: cfg, db: db, store: store, mail: NewMailer(cfg, log), log: log}

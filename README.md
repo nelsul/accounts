@@ -66,12 +66,26 @@ Go (chi, pgx, embedded SQL migrations), Postgres 17, photos in Cloudflare R2. Sa
 
 ## Local development
 
+Every app develops against one local account service, started from [`dev/accounts.dev.yml`](dev/accounts.dev.yml). Each app keeps a copy of that file (keep them the same), so contributors of an app never need to clone this repo. The project name is fixed (`nelsul-accounts`), so Cotinha and Games Night running together share the same containers.
+
 ```bash
-docker compose -f docker-compose.dev.yml up -d   # Postgres :5436, S3 :8335
-./dev.sh                                          # API :8092, internal API :8093; login codes print here
+docker compose -f accounts.dev.yml up -d --build     # in an app: accounts on :8092, internal API on :8093
+docker compose -f accounts.dev.yml logs -f accounts  # login codes are printed here (no email is sent)
 ```
 
-Test people use `@example.test` emails. Cookies on localhost ignore the port, so the apps running locally (Cotinha on 5173, Games Night on 5175, both allowed in `dev.sh`) share the session.
+- **Test people**, the same in every app: Ana, Bruno, Carla, Davi, Elisa, Fábio, Gabi, Hugo, Íris, João, Kika and Lia, as `<handle>@example.test`. Ana, Bruno, Carla and Davi are friends with each other; Elisa has asked Ana. Each has a fixed session: send the cookie `nelsul_session=tok-<handle>` (for example `curl -b nelsul_session=tok-ana http://localhost:8092/api/me`).
+- **One login for every local app:** cookies on localhost ignore the port, so logging in on Cotinha (5173) logs you in on Games Night (5175), as in production.
+- **The internal API** uses the token `dev-internal-token`.
+- **Updating:** the stack builds `main` from GitHub; `up -d --build` picks up new versions.
+
+To work on accounts itself, stop the container and run it from source on the same ports, database and bucket:
+
+```bash
+docker compose -f dev/accounts.dev.yml up -d db s3   # or: docker compose -f dev/accounts.dev.yml stop accounts
+./dev.sh                                              # API :8092, internal API :8093; login codes print here
+```
+
+`DEV_SEED=true` (test people) refuses to run with secure or parent-domain cookies, so it can't run in production. `AVATAR_PROXY=true` serves photos through the API when the bucket can't be reached from the browser, as in the container stack.
 
 ## Deploy
 

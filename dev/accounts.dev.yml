@@ -1,0 +1,67 @@
+# The account service for local development of the nelsul.com apps (Cotinha, Games Night...).
+# Each app keeps a copy of this file next to its own docker-compose.dev.yml; keep the copies
+# the same as this one. The project name is fixed, so every app starts the same containers:
+# one local accounts, whichever apps are running.
+#
+#   docker compose -f accounts.dev.yml up -d --build     # accounts on :8092 (internal :8093)
+#   docker compose -f accounts.dev.yml logs -f accounts  # login codes are printed here
+#
+# Test people (ana@example.test ... lia@example.test) are created on start, each with the
+# session cookie nelsul_session=tok-<handle>. To work on accounts itself, stop the container
+# (docker compose -f accounts.dev.yml stop accounts) and run ./dev.sh in the accounts repo:
+# it uses the same database and ports.
+name: nelsul-accounts
+
+services:
+  accounts:
+    build: https://github.com/nelsul/accounts.git#main
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8092:8080"
+      - "127.0.0.1:8093:8081"
+    environment:
+      DATABASE_URL: postgres://accounts:accounts@db:5432/accounts
+      PUBLIC_URL: http://localhost:8092
+      INTERNAL_TOKEN: dev-internal-token
+      # The apps' local web servers: Cotinha on 5173, Games Night on 5175.
+      ALLOWED_ORIGINS: http://localhost:5173,http://localhost:5175
+      DEV_SEED: "true"
+      # The S3 below is not reachable from the browser, so photos go through the API.
+      AVATAR_PROXY: "true"
+      S3_ENDPOINT: s3:8333
+      S3_ACCESS_KEY: accounts
+      S3_SECRET_KEY: accounts-dev-secret
+      S3_BUCKET: accounts
+      S3_USE_SSL: "false"
+      S3_REGION: us-east-1
+      S3_CREATE_BUCKET: "true"
+
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: accounts
+      POSTGRES_PASSWORD: accounts
+      POSTGRES_DB: accounts
+    ports:
+      - "127.0.0.1:5436:5432"
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U accounts -d accounts"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  s3:
+    image: chrislusf/seaweedfs:latest
+    command: server -s3 -dir=/data -master.volumeSizeLimitMB=128
+    ports:
+      - "127.0.0.1:8335:8333"
+    volumes:
+      - s3:/data
+
+volumes:
+  db:
+  s3:

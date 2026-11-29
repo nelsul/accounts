@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"regexp"
 	"strings"
@@ -173,6 +174,10 @@ func (a *App) handleAvatar(w http.ResponseWriter, r *http.Request) {
 		a.serverError(w, r, err)
 		return
 	}
+	if a.cfg.AvatarProxy {
+		a.streamAvatar(w, r, *key)
+		return
+	}
 	u := a.store.URL(r.Context(), key)
 	if u == "" {
 		http.NotFound(w, r)
@@ -181,4 +186,23 @@ func (a *App) handleAvatar(w http.ResponseWriter, r *http.Request) {
 	// The signed URL lasts 6 hours; caches may keep the redirect for less than that.
 	w.Header().Set("Cache-Control", "public, max-age=3600")
 	http.Redirect(w, r, u, http.StatusFound)
+}
+
+// streamAvatar sends the photo itself. Local development uses it: there the bucket is a
+// container the browser can't reach, so a redirect to it would not load.
+func (a *App) streamAvatar(w http.ResponseWriter, r *http.Request, key string) {
+	obj, err := a.store.Get(r.Context(), key)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	defer obj.Close()
+	info, err := obj.Stat()
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", info.ContentType)
+	w.Header().Set("Cache-Control", "public, max-age=3600")
+	_, _ = io.Copy(w, obj)
 }

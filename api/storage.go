@@ -116,3 +116,8 @@ func (s *Storage) URL(ctx context.Context, key *string) string {
 	}
 	return u.String()
 }
+
+// Get opens a stored object, for serving photos straight from this API (AVATAR_PROXY).
+func (s *Storage) Get(ctx context.Context, key string) (*minio.Object, error) {
+	return s.client.GetObject(ctx, s.bucket, key, minio.GetObjectOptions{})
+}
