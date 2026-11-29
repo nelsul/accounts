@@ -69,17 +69,43 @@ func (a *App) handleInternalAccount(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, me)
 }
 
-// handleInternalFriends lists someone's friends, for app screens that show them.
+// handleInternalFriends lists someone's friends as whole accounts (email and updated_at
+// included), so an app can link or create its own row for each of them.
 func (a *App) handleInternalFriends(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	if !uuidRe.MatchString(id) {
 		writeError(w, 404, "not found")
 		return
 	}
-	out, err := a.friendsOf(r.Context(), id)
+	ctx := r.Context()
+	rows, err := a.db.Query(ctx, `
+		SELECT u.id FROM friendships f
+		JOIN accounts u ON u.id = CASE WHEN f.account_a = $1 THEN f.account_b ELSE f.account_a END
+		WHERE f.account_a = $1 OR f.account_b = $1
+		ORDER BY lower(u.name)`, id)
 	if err != nil {
 		a.serverError(w, r, err)
 		return
+	}
+	var ids []string
+	for rows.Next() {
+		var fid string
+		if err := rows.Scan(&fid); err != nil {
+			rows.Close()
+			a.serverError(w, r, err)
+			return
+		}
+		ids = append(ids, fid)
+	}
+	rows.Close()
+	out := []Account{}
+	for _, fid := range ids {
+		acc, err := a.loadMe(ctx, fid)
+		if err != nil {
+			a.serverError(w, r, err)
+			return
+		}
+		out = append(out, acc)
 	}
 	writeJSON(w, 200, out)
 }

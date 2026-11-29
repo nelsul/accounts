@@ -32,7 +32,7 @@ It listens on its own port (8081), reachable only on the `nelsul` Docker network
 |---|---|
 | `GET /internal/session` with `X-Session-Token: <cookie value>` | the account behind a session, or 401 |
 | `GET /internal/accounts/{id}` | one account |
-| `GET /internal/accounts/{id}/friends` | someone's friends |
+| `GET /internal/accounts/{id}/friends` | someone's friends, as whole accounts (with email and `updated_at`) |
 | `GET /internal/friends?a=&b=` | `{"friends": bool}` |
 
 ## Hooks (served by the apps)
