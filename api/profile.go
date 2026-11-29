@@ -157,6 +157,21 @@ func (a *App) handleUploadAvatar(w http.ResponseWriter, r *http.Request) {
 	a.handleMe(w, r)
 }
 
+func (a *App) handleDeleteAvatar(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	id := currentAccount(ctx)
+	var old *string
+	if err := a.db.QueryRow(ctx, `UPDATE accounts u SET avatar_key = NULL, updated_at = now() FROM accounts o
+		WHERE u.id = o.id AND u.id = $1 RETURNING o.avatar_key`, id).Scan(&old); err != nil {
+		a.serverError(w, r, err)
+		return
+	}
+	if deref(old) != "" {
+		a.store.Delete(ctx, *old)
+	}
+	a.handleMe(w, r)
+}
+
 // handleAvatar sends anyone to a person's photo. Photos are shown next to names in every
 // app, so they are public to whoever has the account id.
 func (a *App) handleAvatar(w http.ResponseWriter, r *http.Request) {
