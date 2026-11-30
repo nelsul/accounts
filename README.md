@@ -10,7 +10,7 @@ The browser calls `https://accounts.nelsul.com/api/...` with `credentials: 'incl
 
 | | |
 |---|---|
-| `POST /api/auth/request-code` `{email, app}` | emails a 6-digit code; `app` (`cotinha`, `gamesnight`) names the app in the email |
+| `POST /api/auth/request-code` `{email, app}` | emails a 6-digit code; `app` (`cotinha`, `gamesnight`, `albums`) names the app in the email |
 | `POST /api/auth/verify` `{email, code}` | logs in: sets the `nelsul_session` cookie on `.nelsul.com`, so every app is logged in |
 | `POST /api/auth/logout` | logs out of every app |
 | `GET` / `PATCH /api/me` `{name, handle}` | the profile |
@@ -23,6 +23,16 @@ The browser calls `https://accounts.nelsul.com/api/...` with `credentials: 'incl
 | `GET /avatars/{id}` | anyone's photo (redirects to the picture in R2) |
 
 Error messages are in Portuguese, ready to show.
+
+### Native apps
+
+The Android apps (Albums) call the same endpoints without a browser, so they send no `Origin` and no cookie:
+
+1. `POST /api/auth/request-code` `{email, app: "albums"}`.
+2. `POST /api/auth/verify` `{email, code}` answers with the profile **plus `session_token`**, and sets no cookie.
+3. Every later call, here and to the app's own API, sends `Authorization: Bearer <session_token>`. `POST /api/auth/logout` with that header ends the session.
+
+The app keeps the token in encrypted storage (Android Keystore), out of backups. Browsers always send an `Origin` on `POST`, `PATCH` and `DELETE`, so a web page is never treated as a native app and never gets the token in the body. A request with the session cookie and no `Origin` is still refused, as before. The bearer token can't be used for request forgery, because a browser never adds that header by itself.
 
 ## Internal API (called by the apps' servers)
 
