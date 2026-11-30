@@ -82,7 +82,9 @@ func (a *App) cors(next http.Handler) http.Handler {
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
-		if r.Method != http.MethodGet && r.Method != http.MethodHead && !allowed {
+		// Native apps send no Origin and no cookie: they carry the session as a bearer token,
+		// which a browser never adds by itself, so they can't be used for request forgery.
+		if r.Method != http.MethodGet && r.Method != http.MethodHead && !allowed && !isNativeClient(r, a.cfg.SessionCookie) {
 			writeError(w, 403, "Origem não permitida.")
 			return
 		}

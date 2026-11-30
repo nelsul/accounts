@@ -7,6 +7,7 @@ import (
 	"crypto/subtle"
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"math/big"
 	"net/http"
@@ -27,6 +28,7 @@ const (
 var appNames = map[string]string{
 	"cotinha":    "Cotinha",
 	"gamesnight": "Games Night",
+	"albums":     "Albums",
 }
 
 func hashToken(s string) string {
@@ -163,13 +165,31 @@ func (a *App) handleVerifyCode(w http.ResponseWriter, r *http.Request) {
 		a.serverError(w, r, err)
 		return
 	}
-	http.SetCookie(w, a.cookie(token, int(sessionTTL.Seconds())))
 	me, err := a.loadMe(ctx, accountID)
 	if err != nil {
 		a.serverError(w, r, err)
 		return
 	}
-	writeJSON(w, 200, me)
+	if !isNativeClient(r, a.cfg.SessionCookie) {
+		http.SetCookie(w, a.cookie(token, int(sessionTTL.Seconds())))
+		writeJSON(w, 200, me)
+		return
+	}
+	// A native app (no Origin, no cookie) gets the session in the body instead of a cookie.
+	// It keeps the token in its own encrypted storage and sends it as "Authorization:
+	// Bearer". Browsers always send an Origin on a POST, so a web page never sees the token.
+	body, err := json.Marshal(me)
+	if err != nil {
+		a.serverError(w, r, err)
+		return
+	}
+	out := map[string]any{}
+	if err := json.Unmarshal(body, &out); err != nil {
+		a.serverError(w, r, err)
+		return
+	}
+	out["session_token"] = token
+	writeJSON(w, 200, out)
 }
 
 // cookie is the session cookie. In production it is set on the parent domain
@@ -182,11 +202,37 @@ func (a *App) cookie(value string, maxAge int) *http.Cookie {
 }
 
 func (a *App) handleLogout(w http.ResponseWriter, r *http.Request) {
-	if c, err := r.Cookie(a.cfg.SessionCookie); err == nil {
-		_, _ = a.db.Exec(r.Context(), `DELETE FROM sessions WHERE token_hash = $1`, hashToken(c.Value))
+	if token := sessionToken(r, a.cfg.SessionCookie); token != "" {
+		_, _ = a.db.Exec(r.Context(), `DELETE FROM sessions WHERE token_hash = $1`, hashToken(token))
 	}
-	http.SetCookie(w, a.cookie("", -1))
+	if !isNativeClient(r, a.cfg.SessionCookie) {
+		http.SetCookie(w, a.cookie("", -1))
+	}
 	writeJSON(w, 200, map[string]bool{"ok": true})
+}
+
+// sessionToken is the session a request carries: the native apps' "Authorization: Bearer"
+// header, or else the web's session cookie.
+func sessionToken(r *http.Request, cookieName string) string {
+	if h := r.Header.Get("Authorization"); strings.HasPrefix(h, "Bearer ") {
+		return strings.TrimSpace(strings.TrimPrefix(h, "Bearer "))
+	}
+	if c, err := r.Cookie(cookieName); err == nil {
+		return c.Value
+	}
+	return ""
+}
+
+// isNativeClient says whether a request comes from a native app rather than a web page:
+// no Origin header and no session cookie. Browsers send an Origin on every POST, PATCH and
+// DELETE, so a page can't pass for an app, and a request with the cookie is always treated
+// as a browser's.
+func isNativeClient(r *http.Request, cookieName string) bool {
+	if r.Header.Get("Origin") != "" {
+		return false
+	}
+	_, err := r.Cookie(cookieName)
+	return err != nil
 }
 
 // sessionAccount returns the account behind a session token, or "" when the token is
@@ -205,11 +251,7 @@ func (a *App) sessionAccount(ctx context.Context, token string) (string, error) 
 
 func (a *App) requireAccount(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		token := ""
-		if c, err := r.Cookie(a.cfg.SessionCookie); err == nil {
-			token = c.Value
-		}
-		id, err := a.sessionAccount(r.Context(), token)
+		id, err := a.sessionAccount(r.Context(), sessionToken(r, a.cfg.SessionCookie))
 		if err != nil {
 			a.serverError(w, r, err)
 			return
