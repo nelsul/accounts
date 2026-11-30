@@ -23,7 +23,7 @@ services:
       ALLOWED_ORIGINS: "https://cotinha.nelsul.com,https://gamesnight.nelsul.com"
       # Internal base URLs of the apps that answer friendship hooks (see api/hooks.go).
       # Add an app only once it serves /internal/accounts/events and /can-unfriend.
-      APP_HOOKS: ""
+      APP_HOOKS: "http://gamesnight:8081,http://cotinha:8081"
       SMTP_HOST: ${SMTP_HOST}
       SMTP_PORT: ${SMTP_PORT}
       SMTP_USER: ${SMTP_USER}
