@@ -42,6 +42,7 @@ It listens on its own port (8081), reachable only on the `nelsul` Docker network
 |---|---|
 | `GET /internal/session` with `X-Session-Token: <cookie value>` | the account behind a session, or 401 |
 | `GET /internal/accounts/{id}` | one account |
+| `POST /internal/accounts/lookup` `{"emails": [...]}` | the accounts with those emails (up to 500; case doesn't matter), as whole accounts. Emails without an account are left out. For apps bringing in people they know by email |
 | `GET /internal/accounts/{id}/friends` | someone's friends, as whole accounts (with email and `updated_at`) |
 | `GET /internal/friends?a=&b=` | `{"friends": bool}` |
 

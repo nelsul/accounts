@@ -57,3 +57,10 @@ func TestCorsLetsNativeAppsIn(t *testing.T) {
 		}
 	}
 }
+
+func TestLookupEmailsCleansTheList(t *testing.T) {
+	got := lookupEmails([]string{" Ana@Example.test ", "ana@example.test", "", "bruno@example.test"})
+	if len(got) != 2 || got[0] != "ana@example.test" || got[1] != "bruno@example.test" {
+		t.Fatalf("got %q", got)
+	}
+}
