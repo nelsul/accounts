@@ -23,14 +23,6 @@ const (
 	codeAttempts = 5
 )
 
-// appNames are the apps an email may name. Only these, so the email can't be made to say
-// anything else.
-var appNames = map[string]string{
-	"cotinha":    "Cotinha",
-	"gamesnight": "Games Night",
-	"albums":     "Albums",
-}
-
 func hashToken(s string) string {
 	sum := sha256.Sum256([]byte(s))
 	return hex.EncodeToString(sum[:])
@@ -48,8 +40,8 @@ func normalizeEmail(s string) (string, bool) {
 func (a *App) handleRequestCode(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Email string `json:"email"`
-		// App is the id of the app asking ("cotinha", "gamesnight"), so the email can say
-		// where the person is logging in. Unknown ids get a plain email.
+		// App is the id of the app asking ("cotinha", "gamesnight", "albums", "easylife"),
+		// so the email comes dressed as that app. Unknown ids get the nelsul look.
 		App string `json:"app"`
 	}
 	if !decodeJSON(w, r, &in) {
@@ -86,7 +78,7 @@ func (a *App) handleRequestCode(w http.ResponseWriter, r *http.Request) {
 		a.serverError(w, r, err)
 		return
 	}
-	if err := a.mail.SendCode(email, code, appNames[in.App]); err != nil {
+	if err := a.mail.SendCode(email, code, in.App); err != nil {
 		a.serverError(w, r, fmt.Errorf("send code: %w", err))
 		return
 	}

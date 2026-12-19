@@ -126,6 +126,9 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "merge" {
 		cmd = runMerge
 	}
+	if len(os.Args) > 2 && os.Args[1] == "mail-preview" {
+		cmd = func(*slog.Logger) error { return writeMailPreviews(os.Args[2]) }
+	}
 	if err := cmd(log); err != nil {
 		log.Error("fatal", "err", err)
 		os.Exit(1)
@@ -257,6 +260,7 @@ func (a *App) routes() http.Handler {
 	r.Use(middleware.RealIP, middleware.Recoverer)
 
 	r.Get("/avatars/{id}", a.handleAvatar)
+	r.Get("/mail/{name}", handleMailLogo)
 	r.Route("/api", func(r chi.Router) {
 		r.Use(middleware.Logger, a.cors)
 		r.Get("/health", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, 200, map[string]string{"ok": "true"}) })

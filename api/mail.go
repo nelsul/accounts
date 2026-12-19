@@ -1,16 +1,18 @@
 package main
 
 import (
+	"crypto/rand"
 	"crypto/tls"
-	"fmt"
 	"log/slog"
 	"mime"
+	"mime/quotedprintable"
 	"net/smtp"
 	"strings"
 	"time"
 )
 
-// Mailer sends the login codes, the only emails the account service sends. Without
+// Mailer sends the login codes, the only emails the account service sends, as HTML
+// dressed as the app that asked (see mail_brand.go) with a plain-text copy. Without
 // SMTP_HOST (local dev) it only logs what it would send.
 type Mailer struct {
 	cfg Config
@@ -19,37 +21,51 @@ type Mailer struct {
 
 func NewMailer(cfg Config, log *slog.Logger) *Mailer { return &Mailer{cfg: cfg, log: log} }
 
-// SendCode sends a login code. app is the name of the app the person is logging in to,
-// or "" when it is not known.
-func (m *Mailer) SendCode(to, code, app string) error {
+// SendCode sends a login code, dressed as the app the person is logging in to (its id, as
+// in brands), or as nelsul for an unknown or empty id.
+func (m *Mailer) SendCode(to, code, appID string) error {
 	if m.cfg.SMTPHost == "" {
-		m.log.Info("DEV login code (SMTP not configured)", "email", to, "code", code)
+		m.log.Info("DEV login code (SMTP not configured)", "email", to, "code", code, "app", brandFor(appID).ID)
 		return nil
 	}
-	where := "na sua conta nelsul"
-	if app != "" {
-		where = "no " + app
+	subject, text, html, err := renderCodeMail(appID, code, m.cfg.PublicURL)
+	if err != nil {
+		return err
 	}
-	subject := fmt.Sprintf("Seu código para entrar %s: %s", where, code)
-	body := fmt.Sprintf("Olá!\r\n\r\nSeu código para entrar %s é:\r\n\r\n    %s\r\n\r\nEle vale por 10 minutos e a mesma conta funciona no Cotinha, no Games Night e nos outros apps nelsul. Se não foi você, ignore este e-mail.\r\n", where, code)
-	return m.Send(to, subject, body)
+	return m.deliver(to, subject, multipartBody(text, html))
 }
 
-// Send delivers one plain-text email.
-func (m *Mailer) Send(to, subject, body string) error {
-	if m.cfg.SMTPHost == "" {
-		m.log.Info("DEV email (SMTP not configured)", "to", to, "subject", subject)
-		return nil
+// mailBody is a MIME body and the Content-Type header that goes with it.
+type mailBody struct{ contentType, body string }
+
+// multipartBody is a text and an HTML version of one email; mail apps show the HTML one.
+func multipartBody(text, html string) mailBody {
+	boundary := "nelsul-" + rand.Text()
+	var b strings.Builder
+	for _, part := range []struct{ typ, content string }{{"text/plain", text}, {"text/html", html}} {
+		b.WriteString("--" + boundary + "\r\n")
+		b.WriteString("Content-Type: " + part.typ + "; charset=UTF-8\r\n")
+		b.WriteString("Content-Transfer-Encoding: quoted-printable\r\n\r\n")
+		qp := quotedprintable.NewWriter(&b)
+		_, _ = qp.Write([]byte(part.content))
+		_ = qp.Close()
+		b.WriteString("\r\n")
 	}
+	b.WriteString("--" + boundary + "--\r\n")
+	return mailBody{`multipart/alternative; boundary="` + boundary + `"`, b.String()}
+}
+
+// deliver sends one email over SMTP.
+func (m *Mailer) deliver(to, subject string, body mailBody) error {
 	msg := strings.Join([]string{
 		"From: nelsul <" + m.cfg.MailFrom + ">",
 		"To: " + to,
 		"Subject: " + mime.QEncoding.Encode("utf-8", subject),
 		"Date: " + time.Now().Format(time.RFC1123Z),
 		"MIME-Version: 1.0",
-		"Content-Type: text/plain; charset=UTF-8",
+		"Content-Type: " + body.contentType,
 		"",
-		body,
+		body.body,
 	}, "\r\n")
 	auth := smtp.PlainAuth("", m.cfg.SMTPUser, m.cfg.SMTPPass, m.cfg.SMTPHost)
 	addr := m.cfg.SMTPHost + ":" + m.cfg.SMTPPort

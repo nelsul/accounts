@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- nelsul accounts: one person inside a ring made of the apps' colors (Cotinha, Games Night, Albums, EasyLife). -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1d1b3a"/>
+      <stop offset="1" stop-color="#0c0b18"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="46%" r="50%">
+      <stop offset="0" stop-color="#6c63ff" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#6c63ff" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="512" height="512" rx="116" fill="url(#bg)"/>
+  <rect width="512" height="512" rx="116" fill="url(#glow)"/>
+  <g fill="none" stroke-width="34" stroke-linecap="round">
+    <!-- four arcs of a circle r=150 around (256,256), with gaps -->
+    <path d="M 287.2 109.3 A 150 150 0 0 1 402.7 224.8" stroke="#c6f432"/>
+    <path d="M 402.7 287.2 A 150 150 0 0 1 287.2 402.7" stroke="#e5383b"/>
+    <path d="M 224.8 402.7 A 150 150 0 0 1 109.3 287.2" stroke="#f2845c"/>
+    <path d="M 109.3 224.8 A 150 150 0 0 1 224.8 109.3" stroke="#7ee0b0"/>
+  </g>
+  <g fill="#ffffff">
+    <circle cx="256" cy="214" r="46"/>
+    <path d="M 172 338 C 172 292 210 270 256 270 C 302 270 340 292 340 338 L 340 344 C 340 352 334 358 326 358 L 186 358 C 178 358 172 352 172 344 Z"/>
+  </g>
+</svg>

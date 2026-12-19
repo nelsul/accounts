@@ -1,6 +1,8 @@
+<p align="center"><img src="brand/logo.png" width="112" alt="nelsul accounts logo: a person inside a ring in the colors of the apps"></p>
+
 # accounts
 
-One account for every app under nelsul.com: [Cotinha](https://cotinha.nelsul.com), [Games Night](https://gamesnight.nelsul.com) and the next ones. One login, one profile (name, @, photo) and one list of friends, live at **https://accounts.nelsul.com**.
+One account for every app under nelsul.com: [Cotinha](https://cotinha.nelsul.com), [Games Night](https://gamesnight.nelsul.com), Albums, EasyLife and the next ones. One login, one profile (name, @, photo) and one list of friends, live at **https://accounts.nelsul.com**.
 
 This service has no screens. Every app keeps its own login, profile and friends screens and calls this API; the apps keep their own data (rooms, debts, notifications) and point at people by account id.
 
@@ -10,7 +12,7 @@ The browser calls `https://accounts.nelsul.com/api/...` with `credentials: 'incl
 
 | | |
 |---|---|
-| `POST /api/auth/request-code` `{email, app}` | emails a 6-digit code; `app` (`cotinha`, `gamesnight`, `albums`) names the app in the email |
+| `POST /api/auth/request-code` `{email, app}` | emails a 6-digit code; `app` (`cotinha`, `gamesnight`, `albums`, `easylife`) dresses the email as that app (see [Login emails](#login-emails)) |
 | `POST /api/auth/verify` `{email, code}` | logs in: sets the `nelsul_session` cookie on `.nelsul.com`, so every app is logged in |
 | `POST /api/auth/logout` | logs out of every app |
 | `GET` / `PATCH /api/me` `{name, handle}` | the profile |
@@ -26,13 +28,35 @@ Error messages are in Portuguese, ready to show.
 
 ### Native apps
 
-The Android apps (Albums) call the same endpoints without a browser, so they send no `Origin` and no cookie:
+The iOS and Android apps (Albums, EasyLife) call the same endpoints without a browser, so they send no `Origin` and no cookie:
 
 1. `POST /api/auth/request-code` `{email, app: "albums"}`.
 2. `POST /api/auth/verify` `{email, code}` answers with the profile **plus `session_token`**, and sets no cookie.
 3. Every later call, here and to the app's own API, sends `Authorization: Bearer <session_token>`. `POST /api/auth/logout` with that header ends the session.
 
 The app keeps the token in encrypted storage (Android Keystore), out of backups. Browsers always send an `Origin` on `POST`, `PATCH` and `DELETE`, so a web page is never treated as a native app and never gets the token in the body. A request with the session cookie and no `Origin` is still refused, as before. The bearer token can't be used for request forgery, because a browser never adds that header by itself.
+
+## Login emails
+
+The login code is the only email accounts sends. It comes dressed as the app that asked for it (its `app` in `request-code`): that app's logo, name and colors, with a footer saying the same nelsul account works in every app. An unknown or missing `app` gets the nelsul look. Each email is HTML with a plain-text copy; the code is also in the subject, so phones can offer it.
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/emails/cotinha.png" width="260" alt="Login code email dressed as Cotinha: dark green with a lime code box"><br>Cotinha</td>
+    <td align="center"><img src="docs/emails/gamesnight.png" width="260" alt="Login code email dressed as Games Night: dark with a red code box"><br>Games Night</td>
+    <td align="center"><img src="docs/emails/albums.png" width="260" alt="Login code email dressed as Albums: night purple with a butter-yellow code box"><br>Albums</td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/emails/easylife.png" width="260" alt="Login code email dressed as EasyLife: light mint with a blue code box"><br>EasyLife</td>
+    <td align="center"><img src="docs/emails/accounts.png" width="260" alt="Login code email with the nelsul look, for an unknown app"><br>Any other app (nelsul)</td>
+    <td></td>
+  </tr>
+</table>
+
+- The brands (name, colors, logo) are in [`api/mail_brand.go`](api/mail_brand.go); the logos are embedded from `api/mailassets/` and served at `/mail/{app}.png`, so the emails load them from `PUBLIC_URL`.
+- A new app: add it to `brands`, drop a 128×128 PNG in `api/mailassets/`, and send its id as `app`.
+- To look at every email: `cd api && go run . mail-preview /tmp/mails` writes one HTML file per app (with the logos) to open in a browser. The pictures above are those files in headless Chrome at 2×.
+- The accounts logo is [`brand/logo.svg`](brand/logo.svg): one person inside a ring in the apps' colors.
 
 ## Internal API (called by the apps' servers)
 
